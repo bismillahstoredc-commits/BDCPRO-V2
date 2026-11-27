@@ -204,7 +204,7 @@ async function boot(){
 window.onSynced=()=>{
   ME=S.users.get(ME&&ME.id)||ME;if(ME&&(ME.del||!ME.active)){localStorage.removeItem(UIDK);location.reload();return}
   $('#tbz').textContent=biz().name||'';applyTopName();syncProfName();
-  if(!modalOpen()&&['dash','invoices','parties','products','lowstock','photos','freestock','damage','categories','units','due','expense','cash'].includes(CUR.r))go(CUR.r,CUR.a);
+  if(!modalOpen()&&['dash','invoices','parties','products','lowstock','photos','freestock','damage','categories','companies','units','due','expense','cash'].includes(CUR.r))go(CUR.r,CUR.a);
   toast('নতুন তথ্য সিঙ্ক হয়েছে','k');
 };
 $('#mb').onclick=()=>{$('#drawer').classList.toggle('open');$('#ov').classList.toggle('show')};
@@ -265,7 +265,7 @@ function backupNow(tag){const o={v:2,at:new Date().toISOString()};SYNCED.forEach
 SCR.reset=()=>{
   if(!isOwner())return go('dash');
   const n=(st,f)=>[...S[st].values()].filter(r=>!r.del&&(!f||f(r))).length;
-  const c={docs:n('docs'),money:n('money'),prod:n('products'),par:n('parties'),lists:n('meta',r=>r.kind==='unit'||r.kind==='cat')};
+  const c={docs:n('docs'),money:n('money'),prod:n('products'),par:n('parties'),lists:n('meta',r=>r.kind==='unit'||r.kind==='cat'||r.kind==='comp')};
   view(`<div class="card"><h3>🔧 অ্যাকাউন্ট রিসেট</h3>
   <p style="margin-top:0;color:var(--r)"><b>সতর্কতা:</b> রিসেট করলে হিসাব ফিরিয়ে আনা যায় না। শুরুর আগে অটোমেটিক একটি ব্যাকআপ ফাইল ডাউনলোড হবে — সেটি সযত্নে রাখুন। ব্যবহারকারী (মালিক/স্টাফ), ব্যবসার প্রোফাইল ও সিঙ্ক সেটিং অক্ষত থাকবে।</p>
   <label class="f" style="flex-direction:row;gap:8px;align-items:flex-start;cursor:pointer"><input type="radio" name="rm" value="tx" checked style="width:auto;margin-top:4px"><span><b>শুধু লেনদেন রিসেট</b><br><small style="color:var(--m)">${c.docs}টি ইনভয়েস/অর্ডার/ফেরত/ফ্রি এবং ${c.money}টি খরচ, আদায়-পরিশোধ ও ক্যাশ-ব্যাংক এন্ট্রি মুছবে। পণ্য (শুরুর স্টকসহ), পার্টি (শুরুর বকেয়াসহ), ক্যাটাগরি ও একক থাকবে।</small></span></label>
@@ -283,7 +283,7 @@ SCR.reset=()=>{
       backupNow('before-reset-');
       const del=async(st,f)=>{const rs=[...S[st].values()].filter(r=>!r.del&&(!f||f(r))).map(r=>({...r,del:1}));if(rs.length)await saveMany(st,rs)};
       await del('docs');await del('money');
-      if(full){await del('products');await del('parties');await del('meta',r=>r.kind==='unit'||r.kind==='cat')}
+      if(full){await del('products');await del('parties');await del('meta',r=>r.kind==='unit'||r.kind==='cat'||r.kind==='comp')}
       if($('#rz').checked)await save('meta',{...biz(),openCash:0,openBank:0});
       POS=null;IDXC=null;
       toast('রিসেট সম্পন্ন হয়েছে','k');go('dash');

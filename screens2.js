@@ -2,17 +2,18 @@
 /* ========== products ========== */
 let PQ='';
 let PF='';
+let PGS='';
 SCR.products=()=>{
-  view(`<div class="card"><div class="row sp"><h3 style="margin:0">পণ্য তালিকা</h3><div class="row"><input id="q" placeholder="নাম / বারকোড..." style="width:150px" value="${esc(PQ)}"><select id="pf" style="width:auto"><option value="">সব পণ্য</option><option value="exp">মেয়াদ শেষ</option><option value="soon">৩০ দিনে শেষ হবে</option></select><button class="btn" id="add">+ নতুন পণ্য</button></div></div></div><div id="pst" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px"></div><div class="card" id="pl"></div>`);
-  $('#add').onclick=()=>productForm(null,()=>SCR.products());$('#q').oninput=e=>{PQ=e.target.value;paint()};$('#pf').value=PF;$('#pf').onchange=e=>{PF=e.target.value;paint()};
+  view(`<div class="card"><div class="row sp"><h3 style="margin:0">পণ্য তালিকা</h3><div class="row"><input id="q" placeholder="নাম / বারকোড..." style="width:150px" value="${esc(PQ)}"><select id="pgs" style="width:auto;max-width:190px">${grpSelHTML(PGS)}</select><select id="pf" style="width:auto"><option value="">সব পণ্য</option><option value="exp">মেয়াদ শেষ</option><option value="soon">৩০ দিনে শেষ হবে</option></select><button class="btn" id="add">+ নতুন পণ্য</button></div></div></div><div id="pst" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px"></div><div class="card" id="pl"></div>`);
+  $('#add').onclick=()=>productForm(null,()=>SCR.products());$('#q').oninput=e=>{PQ=e.target.value;paint()};$('#pgs').onchange=e=>{PGS=e.target.value;paint()};$('#pf').value=PF;$('#pf').onchange=e=>{PF=e.target.value;paint()};
   function paint(){
     const q=PQ.toLowerCase();let tv=0,ts=0;
-    const rows=live('products').filter(p=>!q||p.name.toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)||(p.barcode||'').toLowerCase().includes(q)).filter(p=>{if(!PF)return true;const d=expDays(p);return d!==null&&stockOf(p.id)>0&&(PF==='exp'?d<0:(d>=0&&d<=30))}).sort((a,b)=>a.name.localeCompare(b.name));
+    const rows=live('products').filter(p=>!q||p.name.toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)||(p.company||'').toLowerCase().includes(q)||(p.barcode||'').toLowerCase().includes(q)).filter(p=>grpMatch(p,PGS)).filter(p=>{if(!PF)return true;const d=expDays(p);return d!==null&&stockOf(p.id)>0&&(PF==='exp'?d<0:(d>=0&&d<=30))}).sort((a,b)=>a.name.localeCompare(b.name));
     const body=rows.map(p=>{const s=stockOf(p.id),v=Math.max(s,0)*num(p.buyPrice);tv+=v;ts+=s;const low=num(p.low)>0&&s<=num(p.low);
-      return [`${imgTag(p.id,'pthm')}${esc(p.name)}${hasSub(p)?` <small style="color:var(--m)">(১ ${esc(p.unit)} = ${r2(p.ratio)} ${esc(p.subUnit)})</small>`:''}${low?' <span class="bd br">লো</span>':''}${expTag(p)}${p.barcode?`<br><small style="color:var(--m)">▮ ${esc(p.barcode)}</small>`:''}`,esc(p.category||'-'),money(p.buyPrice),money(p.sellPrice)+(p.rAuto&&p.rPct!==''&&p.rPct!=null?`<br><small style="color:var(--m)">+${r2(p.rPct)}%</small>`:''),num(p.wsPrice)>0?`${money(p.wsPrice)}${p.wAuto&&p.wPct!==''&&p.wPct!=null?` <small style="color:var(--m)">+${r2(p.wPct)}%</small>`:''}<br><small style="color:var(--m)">${r2(p.wsMin)}+ ${esc(p.unit||'')}</small>`:'-',esc(fq(p,s)),money(v),`<button class="btn o s" data-e="${p.id}">এডিট</button>`]});
+      return [`${imgTag(p.id,'pthm')}${esc(p.name)}${hasSub(p)?` <small style="color:var(--m)">(১ ${esc(p.unit)} = ${r2(p.ratio)} ${esc(p.subUnit)})</small>`:''}${low?' <span class="bd br">লো</span>':''}${expTag(p)}${p.barcode?`<br><small style="color:var(--m)">▮ ${esc(p.barcode)}</small>`:''}`,grpLabel(p),money(p.buyPrice),money(p.sellPrice)+(p.rAuto&&p.rPct!==''&&p.rPct!=null?`<br><small style="color:var(--m)">+${r2(p.rPct)}%</small>`:''),num(p.wsPrice)>0?`${money(p.wsPrice)}${p.wAuto&&p.wPct!==''&&p.wPct!=null?` <small style="color:var(--m)">+${r2(p.wPct)}%</small>`:''}<br><small style="color:var(--m)">${r2(p.wsMin)}+ ${esc(p.unit||'')}</small>`:'-',esc(fq(p,s)),money(v),`<button class="btn o s" data-e="${p.id}">এডিট</button>`]});
     const stb=(c,l,v)=>`<div class="stat ${c}" style="padding:10px 8px;min-width:0"><small>${l}</small><div style="font-size:clamp(14px,4.2vw,20px);word-break:break-word">${v}</div></div>`;
     $('#pst').innerHTML=stb('','মোট পণ্য',rows.length)+stb('g','মোট পরিমাণ (Qty)',r2(ts))+stb('o','মোট দর <small>(ক্রয় মূল্যে)</small>',money(tv));
-    $('#pl').innerHTML=tblc(['নাম','ক্যাটাগরি','>ক্রয়','>খুচরা','>পাইকারী','>স্টক','>স্টক মূল্য',''],body,['মোট '+rows.length+'টি','','','','',r2(ts),money(tv),'']);
+    $('#pl').innerHTML=tblc(['নাম','কোম্পানি / গ্রুপ','>ক্রয়','>খুচরা','>পাইকারী','>স্টক','>স্টক মূল্য',''],body,['মোট '+rows.length+'টি','','','','',r2(ts),money(tv),'']);
     $$('[data-e]').forEach(b=>b.onclick=()=>productForm(S.products.get(b.dataset.e),()=>SCR.products()));
   }
   paint();
@@ -22,10 +23,10 @@ SCR.products=()=>{
 SCR.lowstock=()=>{
   const L=lowProducts();let need=0;
   const body=L.map(p=>{const s=stockOf(p.id),n=lowNeed(p);need+=n*num(p.buyPrice);
-    return [`${esc(p.name)}${p.barcode?`<br><small style="color:var(--m)">▮ ${esc(p.barcode)}</small>`:''}`,esc(p.category||'-'),`<span style="color:var(--r);font-weight:700">${esc(fq(p,s))}</span>`,`${esc(fq(p,p.low))}`,`${esc(fq(p,n))}`,money(p.buyPrice),`<button class="btn o s" data-e="${p.id}">এডিট</button>`]});
+    return [`${esc(p.name)}${p.barcode?`<br><small style="color:var(--m)">▮ ${esc(p.barcode)}</small>`:''}`,grpLabel(p),`<span style="color:var(--r);font-weight:700">${esc(fq(p,s))}</span>`,`${esc(fq(p,p.low))}`,`${esc(fq(p,n))}`,money(p.buyPrice),`<button class="btn o s" data-e="${p.id}">এডিট</button>`]});
   view(`<div class="card"><div class="row sp"><h3 style="margin:0">⚠ লো-স্টক পণ্য (${L.length})</h3>${L.length?'<button class="btn" id="lbuy">📥 সব ক্রয়ে নিন</button>':''}</div>
   <p style="color:var(--m);font-size:13px;margin:6px 0 0">যেসব পণ্যের স্টক এলার্ট লেভেল বা তার কম। "প্রয়োজন" = এলার্ট লেভেলে পৌঁছাতে যতটা লাগবে। আনুমানিক ক্রয় খরচ ${money(need)}।</p></div>
-  <div class="card">${L.length?tblc(['নাম','ক্যাটাগরি','>স্টক','>এলার্ট','>প্রয়োজন','>ক্রয় মূল্য',''],body,['মোট '+L.length+'টি','','','','','','']):'<div class="empty">✓ কোনো লো-স্টক পণ্য নেই</div>'}</div>`);
+  <div class="card">${L.length?tblc(['নাম','কোম্পানি / গ্রুপ','>স্টক','>এলার্ট','>প্রয়োজন','>ক্রয় মূল্য',''],body,['মোট '+L.length+'টি','','','','','','']):'<div class="empty">✓ কোনো লো-স্টক পণ্য নেই</div>'}</div>`);
   if($('#lbuy'))$('#lbuy').onclick=()=>lowToPurchase(L.map(p=>p.id));
   $$('[data-e]').forEach(b=>b.onclick=()=>productForm(S.products.get(b.dataset.e),()=>SCR.lowstock()));
 };
@@ -52,6 +53,7 @@ function listPage(kind){
     if(!confirm('ডিলিট করবেন?'))return;if(recs[n])await remove('meta',recs[n]);toast('ডিলিট হয়েছে');listPage(kind)});
 }
 SCR.categories=()=>listPage('cat');
+SCR.companies=()=>listPage('comp');
 SCR.units=()=>listPage('unit');
 
 /* ========== parties ========== */
@@ -157,11 +159,12 @@ SCR.cash=()=>{
 };
 
 /* ========== reports ========== */
-let RP={tab:'sales',from:today().slice(0,8)+'01',to:today(),sq:''};
-const RTABS=[['sales','বিক্রয়'],['items','পণ্যভিত্তিক বিক্রয়'],['purchase','ক্রয়'],['stock','স্টক'],['due','দেনা-পাওনা'],['expense','খরচ'],['daybook','ক্যাশবুক','o'],['pl','লাভ-ক্ষতি','o'],['bs','ব্যালেন্স শীট','o']];
+let RP={gs:'',tab:'sales',from:today().slice(0,8)+'01',to:today(),sq:''};
+const RTABS=[['sales','বিক্রয়'],['items','পণ্যভিত্তিক বিক্রয়'],['purchase','ক্রয়'],['stock','স্টক'],['group','কোম্পানি/গ্রুপ ভিত্তিক'],['due','দেনা-পাওনা'],['expense','খরচ'],['daybook','ক্যাশবুক','o'],['pl','লাভ-ক্ষতি','o'],['bs','ব্যালেন্স শীট','o']];
 SCR.reports=()=>{
   view(`<div class="card"><div class="tabs">${RTABS.filter(t=>t[2]!=='o'||isOwner()).map(([k,l])=>`<button class="btn s ${RP.tab===k?'':'o'}" data-t="${k}">${l}</button>`).join('')}</div>
-  <div class="row"><div class="f" style="margin:0"><label>শুরু</label><input type="date" id="f" value="${RP.from}"></div><div class="f" style="margin:0"><label>শেষ</label><input type="date" id="t" value="${RP.to}"></div><button class="btn o" id="pr" style="margin-top:16px">🖨 প্রিন্ট</button></div>${RP.tab==='stock'?`<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="rsq" placeholder="🔍 নাম / ক্যাটাগরি / বারকোড দিয়ে খুঁজুন..." value="${esc(RP.sq)}" style="flex:1;min-width:0"><button class="btn s" id="rscan" type="button">📷 স্ক্যান</button><button class="btn o s" id="rsx" type="button" title="মুছুন">✕</button></div>`:''}</div><div class="card" id="rb"></div>`);
+  <div class="row"><div class="f" style="margin:0"><label>শুরু</label><input type="date" id="f" value="${RP.from}"></div><div class="f" style="margin:0"><label>শেষ</label><input type="date" id="t" value="${RP.to}"></div><button class="btn o" id="pr" style="margin-top:16px">🖨 প্রিন্ট</button></div>${RP.tab==='stock'?`<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="rsq" placeholder="🔍 নাম / ক্যাটাগরি / বারকোড দিয়ে খুঁজুন..." value="${esc(RP.sq)}" style="flex:1;min-width:0"><button class="btn s" id="rscan" type="button">📷 স্ক্যান</button><button class="btn o s" id="rsx" type="button" title="মুছুন">✕</button></div>`:''}${['group','items','stock'].includes(RP.tab)?`<div class="row" style="margin-top:10px"><select id="rgs" style="flex:1;min-width:0">${grpSelHTML(RP.gs)}</select></div>`:''}</div><div class="card" id="rb"></div>`);
+  if($('#rgs'))$('#rgs').onchange=e=>{RP.gs=e.target.value;paintR()};
   $$('[data-t]').forEach(b=>b.onclick=()=>{RP.tab=b.dataset.t;SCR.reports()});
   $('#f').onchange=e=>{RP.from=e.target.value;paintR()};$('#t').onchange=e=>{RP.to=e.target.value;paintR()};
   $('#pr').onclick=()=>printHTML(`<html><head><meta charset="utf-8"><style>body{font-family:'Hind Siliguri',Arial,sans-serif;font-size:12px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px;text-align:left}.n{text-align:right}tr.tot td{font-weight:700}</style></head><body><h3>${esc(biz().name||'')} — ${RTABS.find(t=>t[0]===RP.tab)[1]} রিপোর্ট</h3><p>${RP.from} থেকে ${RP.to}</p>${$('#rb').innerHTML}</body></html>`);
@@ -183,16 +186,44 @@ function profitBefore(from){
   S.money.forEach(m=>{if(m.del||!(m.date<from))return;if(m.kind==='expense')ex+=num(m.amount);if(m.kind==='drawing')draw+=num(m.amount)});
   return{net:r2(rev-cogs-ex-free),draw:r2(draw)};
 }
+/* কোম্পানি/গ্রুপ ভিত্তিক রিপোর্ট: কেনা, বেচা, লাভ, বর্তমান স্টক মূল্য */
+function groupCalc(docs,gs){
+  const M=new Map();
+  const G=p=>{const co=(p&&p.company||'').trim(),gr=(p&&p.category||'').trim(),k=co+GSEP+gr;let x=M.get(k);if(!x){x={co,gr,n:0,buy:0,sell:0,cogs:0,free:0,sv:0};M.set(k,x)}return x};
+  docs.forEach(d=>{const t=d.type;if(!['sale','sale_return','purchase','purchase_return','free'].includes(t))return;
+    const its=d.items||[],sub=its.reduce((a,i)=>a+num(i.qty)*num(i.price),0),fac=(t!=='free'&&sub>0)?num(d.total)/sub:1;
+    its.forEach(i=>{const p=S.products.get(i.pid);if(!grpMatch(p,gs))return;const x=G(p),amt=num(i.qty)*num(i.price)*fac,cost=num(i.qty)*num(i.cost);
+      if(t==='sale'){x.sell+=amt;x.cogs+=cost}else if(t==='sale_return'){x.sell-=amt;x.cogs-=cost}
+      else if(t==='purchase')x.buy+=amt;else if(t==='purchase_return')x.buy-=amt;else x.free+=cost})});
+  live('products').filter(p=>grpMatch(p,gs)).forEach(p=>{const x=G(p);x.n++;x.sv+=Math.max(stockOf(p.id),0)*num(p.buyPrice)});
+  return M;
+}
+function groupReport(docs){
+  const M=groupCalc(docs,RP.gs),own=isOwner();
+  const byCo=new Map();[...M.values()].forEach(x=>{if(!byCo.has(x.co))byCo.set(x.co,[]);byCo.get(x.co).push(x)});
+  const cos=[...byCo.keys()].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b)));
+  const sum=l=>l.reduce((a,x)=>({n:a.n+x.n,buy:a.buy+x.buy,sell:a.sell+x.sell,pf:a.pf+(x.sell-x.cogs-x.free),sv:a.sv+x.sv}),{n:0,buy:0,sell:0,pf:0,sv:0});
+  const cell=(o,lead)=>[lead,o.n,money(o.buy),money(o.sell)].concat(own?[`<span style="color:${o.pf<0?'var(--r)':'var(--g)'}">${money(o.pf)}</span>`]:[]).concat([money(o.sv)]);
+  const rows=[];
+  cos.forEach(co=>{const l=byCo.get(co).sort((a,b)=>(a.gr===''?1:b.gr===''?-1:a.gr.localeCompare(b.gr)));
+    rows.push(cell(sum(l),`<b>🏢 ${esc(co||'(কোম্পানি নেই)')}</b>`).map((c,i)=>i?`<b>${c}</b>`:c));
+    l.forEach(x=>rows.push(cell({n:x.n,buy:x.buy,sell:x.sell,pf:x.sell-x.cogs-x.free,sv:x.sv},`&nbsp;&nbsp;↳ ${esc(x.gr||'(গ্রুপ নেই)')}`)))});
+  const all=sum([...M.values()]);
+  const head=['কোম্পানি / গ্রুপ','>পণ্য','>কেনা','>বেচা'].concat(own?['>লাভ']:[]).concat(['>স্টক মূল্য']);
+  const foot=['সর্বমোট',all.n,money(all.buy),money(all.sell)].concat(own?[money(all.pf)]:[]).concat([money(all.sv)]);
+  return `<small style="color:var(--m);display:block;margin-bottom:6px">কেনা/বেচা/লাভ নির্বাচিত তারিখের মধ্যে (ছাড় হিসাব করা, ফেরত বাদ${own?', ফ্রি আইটেমের ক্রয়মূল্য লাভ থেকে বাদ':''}); স্টক মূল্য এখনকার (ক্রয় মূল্যে)। খরচ (ভাড়া, বেতন) গ্রুপে ভাগ হয় না — সেটা লাভ-ক্ষতি রিপোর্টে।</small>`+tblc(head,rows,foot);
+}
 function paintR(){
   const el=$('#rb'),docs=live('docs').filter(inR),T=RP.tab;let h='';
   const dl=t=>docs.filter(d=>d.type===t).sort((a,b)=>byDateDesc(b,a));
   if(T==='sales'||T==='purchase'){const rows=dl(T);let a=0,b=0,c=0;rows.forEach(d=>{a+=num(d.total);b+=num(d.paid)+docLater(d);c+=docDue(d)});
     h=`<div class="grid g3"><div class="stat g"><small>মোট</small><div>${money(a)}</div></div><div class="stat"><small>পরিশোধ</small><div>${money(b)}</div></div><div class="stat r"><small>বকেয়া</small><div>${money(c)}</div></div></div><br>`+tblc(['ইনভয়েস','তারিখ','পার্টি','>মোট','>পরিশোধ','>বকেয়া'],rows.map(d=>[esc(d.no),d.date,partyName(d.partyId),money(d.total),money(num(d.paid)+docLater(d)),money(docDue(d))]),['মোট '+rows.length+'টি','','',money(a),money(b),money(c)])}
   else if(T==='items'){const m={};dl('sale').forEach(d=>d.items.forEach(i=>{const x=m[i.pid]||(m[i.pid]={n:i.name,pid:i.pid,q:0,a:0,c:0});x.q+=num(i.qty);x.a+=num(i.qty)*num(i.price);x.c+=num(i.qty)*num(i.cost)}));
-    const rows=Object.values(m).sort((a,b)=>b.a-a.a);let q=0,a=0,c=0;rows.forEach(x=>{q+=x.q;a+=x.a;c+=x.c});
+    const rows=Object.values(m).filter(x=>grpMatch(S.products.get(x.pid),RP.gs)).sort((a,b)=>b.a-a.a);let q=0,a=0,c=0;rows.forEach(x=>{q+=x.q;a+=x.a;c+=x.c});
     h=isOwner()?tblc(['পণ্য','>পরিমাণ','>বিক্রয়','>লাভ'],rows.map(x=>[esc(x.n),esc(fq(S.products.get(x.pid),x.q)),money(x.a),money(x.a-x.c)]),['মোট '+rows.length+'টি পণ্য','',money(a),money(a-c)]):tblc(['পণ্য','>পরিমাণ','>বিক্রয়'],rows.map(x=>[esc(x.n),esc(fq(S.products.get(x.pid),x.q)),money(x.a)]),['মোট '+rows.length+'টি পণ্য','',money(a)])}
-  else if(T==='stock'){let tv=0,ts=0;const sq=(RP.sq||'').trim().toLowerCase();const rows=live('products').filter(p=>!sq||p.name.toLowerCase().includes(sq)||(p.category||'').toLowerCase().includes(sq)||(p.barcode||'').toLowerCase().includes(sq)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{const s=stockOf(p.id),v=Math.max(s,0)*num(p.buyPrice);tv+=v;ts+=s;return [esc(p.name),esc(fq(p,s)),money(p.buyPrice),money(v)]});
-    h=tblc(['পণ্য','>স্টক','>ক্রয় মূল্য','>স্টক মূল্য'],rows,['মোট '+rows.length+'টি',r2(ts),'',money(tv)])}
+  else if(T==='stock'){let tv=0,ts=0;const sq=(RP.sq||'').trim().toLowerCase();const rows=live('products').filter(p=>!sq||p.name.toLowerCase().includes(sq)||(p.category||'').toLowerCase().includes(sq)||(p.company||'').toLowerCase().includes(sq)||(p.barcode||'').toLowerCase().includes(sq)).filter(p=>grpMatch(p,RP.gs)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{const s=stockOf(p.id),v=Math.max(s,0)*num(p.buyPrice);tv+=v;ts+=s;return [esc(p.name),grpLabel(p),esc(fq(p,s)),money(p.buyPrice),money(v)]});
+    h=tblc(['পণ্য','কোম্পানি / গ্রুপ','>স্টক','>ক্রয় মূল্য','>স্টক মূল্য'],rows,['মোট '+rows.length+'টি','',r2(ts),'',money(tv)])}
+  else if(T==='group'){h=groupReport(docs)}
   else if(T==='due'){['customer','supplier'].forEach(ty=>{let t=0;const rows=live('parties').filter(p=>p.type===ty).map(p=>({p,d:dueOf(p)})).filter(x=>Math.abs(x.d)>.001).sort((a,b)=>b.d-a.d);rows.forEach(x=>t+=x.d);
     h+=`<h3>${ty==='customer'?'কাস্টমারের কাছে পাওনা':'সাপ্লায়ারকে দেনা'}</h3>`+tblc(['নাম','ফোন','>টাকা'],rows.map(x=>[esc(x.p.name),esc(x.p.phone||'-'),money(x.d)]),['মোট','',money(t)])})}
   else if(T==='expense'){const rows=live('money').filter(m=>m.kind==='expense'&&inR(m)).sort(byDateDesc);const by={};let t=0;rows.forEach(m=>{by[m.cat]=(by[m.cat]||0)+num(m.amount);t+=num(m.amount)});

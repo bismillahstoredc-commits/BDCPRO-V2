@@ -5,7 +5,7 @@ const MENU=[
  ['বিক্রয়'],['pos:sale','🛒','নতুন বিক্রয়'],['pos:sale_order','📝','বিক্রয় অর্ডার'],['pos:sale_return','↩️','বিক্রয় ফেরত'],['pos:free','🎁','ফ্রি আইটেম'],['freestock','🆓','কোম্পানির ফ্রি আইটেম'],['damage','🔁','ড্যামেজ ফেরত ও বদলি'],
  ['ক্রয়'],['pos:purchase','📥','নতুন ক্রয়'],['pos:purchase_order','📝','ক্রয় অর্ডার'],['pos:purchase_return','↩️','ক্রয় ফেরত'],
  ['হিসাব'],['invoices','🧾','ইনভয়েস তালিকা'],['due','💳','দেনা-পাওনা'],['expense','💸','খরচ'],['cash','🏦','ক্যাশ ও ব্যাংক'],
- ['পণ্য'],['products','📦','পণ্যসমূহ'],['lowstock','⚠️','লো-স্টক পণ্য'],['photos','🖼','পণ্যের ছবি ইমপোর্ট'],['categories','🗂️','ক্যাটাগরি'],['units','📏','একক'],['তালিকা'],['parties','👥','পার্টি (কাস্টমার/সাপ্লায়ার)'],
+ ['পণ্য'],['products','📦','পণ্যসমূহ'],['lowstock','⚠️','লো-স্টক পণ্য'],['photos','🖼','পণ্যের ছবি ইমপোর্ট'],['companies','🏢','কোম্পানি'],['categories','🗂️','গ্রুপ (ক্যাটাগরি)'],['units','📏','একক'],['তালিকা'],['parties','👥','পার্টি (কাস্টমার/সাপ্লায়ার)'],
  ['রিপোর্ট'],['reports','📊','রিপোর্ট'],
  ['ইউটিলিটি'],['reset','🔧','অ্যাকাউন্ট রিসেট','owner'],
 ['সেটিংস'],['settings','⚙️','সেটিংস','owner']
@@ -37,6 +37,21 @@ const byDateDesc=(a,b)=>(a.date<b.date?1:a.date>b.date?-1:num(b.createdAt||b.upd
 /* ========== dashboard ========== */
 const SCR={};
 const DASH={hide:localStorage.getItem('bdcDashHide')==='1'};
+/* ড্যাশবোর্ড: কোম্পানি/গ্রুপ ভিত্তিক সারাংশ (এই মাসের বিক্রয়-লাভ + এখনকার স্টক) */
+function dashGroups(){
+  if(!live('products').some(p=>(p.company||'').trim()||(p.category||'').trim()))return '';
+  const own=isOwner(),from=today().slice(0,8)+'01',docs=live('docs').filter(d=>d.date>=from);
+  const M=groupCalc(docs,''),byCo=new Map();[...M.values()].forEach(x=>{if(!byCo.has(x.co))byCo.set(x.co,[]);byCo.get(x.co).push(x)});
+  const sm=l=>l.reduce((a,x)=>({sell:a.sell+x.sell,pf:a.pf+(x.sell-x.cogs-x.free),sv:a.sv+x.sv}),{sell:0,pf:0,sv:0});
+  const pc=v=>`<span style="color:${v<0?'var(--r)':'var(--g)'}">${money(v)}</span>`;
+  const rows=[];
+  [...byCo.keys()].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b))).forEach(co=>{const l=byCo.get(co).sort((a,b)=>(a.gr===''?1:b.gr===''?-1:a.gr.localeCompare(b.gr))),t=sm(l);
+    rows.push([`<b>🏢 ${esc(co||'(কোম্পানি নেই)')}</b>`,`<b>${money(t.sell)}</b>`].concat(own?[`<b>${pc(t.pf)}</b>`]:[]).concat([`<b>${money(t.sv)}</b>`]));
+    if(l.length>1||l[0].gr)l.forEach(x=>rows.push([`&nbsp;&nbsp;↳ ${esc(x.gr||'(গ্রুপ নেই)')}`,money(x.sell)].concat(own?[pc(x.sell-x.cogs-x.free)]:[]).concat([money(x.sv)])))});
+  const all=sm([...M.values()]);
+  return `<div class="card"><div class="row sp"><h3 style="margin:0">🗂️ কোম্পানি/গ্রুপ ভিত্তিক হিসাব <small style="color:var(--m);font-weight:400">(বিক্রয়-লাভ: এই মাস, স্টক: এখন)</small></h3><button class="btn o s" id="dgr">পূর্ণ রিপোর্ট →</button></div>`+
+    tblc(['কোম্পানি / গ্রুপ','>বিক্রয়'].concat(own?['>লাভ/লস']:[]).concat(['>স্টক মূল্য']),rows,['মোট',money(all.sell)].concat(own?[money(all.pf)]:[]).concat([money(all.sv)]))+`</div>`;
+}
 SCR.dash=()=>{
   const X=idx(),t=today();let sale=0,pur=0,exp=0,n=0,gp=0;const days={};
   for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days[d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())]=0}
@@ -55,14 +70,16 @@ SCR.dash=()=>{
   `:''}<div class="grid g4"><div class="stat g"><small>আজকের বিক্রয় (${n}টি)</small><div>${money(sale)}</div></div><div class="stat o"><small>আজকের ক্রয়</small><div>${money(pur)}</div></div><div class="stat r"><small>আজকের খরচ</small><div>${money(exp)}</div></div><div class="stat"><small>স্টক মূল্য</small><div>${money(sv)}</div></div></div>
   <div class="grid g4" style="margin-top:10px">${OWN?`<div class="stat g"><small>ক্যাশ ব্যালেন্স</small><div>${money(X.cash)}</div></div><div class="stat"><small>ব্যাংক ব্যালেন্স</small><div>${money(X.bank)}</div></div><div class="stat o"><small>উত্তোলনযোগ্য লাভ</small><div>${money(Math.max(profitAll().avail,0))}</div></div>`:''}<div class="stat g"><small>কাস্টমারের কাছে পাওনা</small><div>${money(recv)}</div></div><div class="stat r"><small>সাপ্লায়ারকে দেনা</small><div>${money(pay)}</div></div></div>
   <div class="card" style="margin-top:12px"><h3>গত ৭ দিনের বিক্রয়</h3><div class="bars">${Object.entries(days).map(([d,v])=>`<div><i style="height:${Math.round(v/mx*80)}px"></i>${d.slice(8)}</div>`).join('')}</div></div>
+  ${dashGroups()}
   <div class="card"><h3>দ্রুত কাজ</h3><div class="row"><button class="btn" data-go="pos:sale">🛒 নতুন বিক্রয়</button><button class="btn o" data-go="pos:purchase">📥 নতুন ক্রয়</button><button class="btn o" data-go="expense">💸 খরচ</button><button class="btn o" data-go="due">💳 দেনা-পাওনা</button>${low?`<button class="btn d" data-go="lowstock">⚠ লো-স্টক (${low})</button>`:''}${(xp||xs)?`<button class="btn d" id="exb" data-go="products">⏰ মেয়াদ: ${xp?xp+'টি শেষ':''}${xp&&xs?', ':''}${xs?xs+'টি ৩০ দিনে শেষ হবে':''}</button>`:''}</div></div>
   <div class="card"><h3>সাম্প্রতিক লেনদেন</h3>${tblc(['ইনভয়েস','তারিখ','পার্টি','>মোট'],recent.map(d=>[`<a href="#" data-view="${d.id}">${esc(d.no)}</a> <span class="bd bp">${TYPES[d.type].l}</span>`,d.date,partyName(d.partyId),money(d.total)]))}</div>`);
+  if($('#dgr'))$('#dgr').onclick=()=>{RP.tab='group';RP.gs='';go('reports')};
   if($('#exb'))$('#exb').addEventListener('click',()=>{PF=xp?'exp':'soon'},true);
   if($('#dh_eye'))$('#dh_eye').onclick=()=>{DASH.hide=!DASH.hide;localStorage.setItem('bdcDashHide',DASH.hide?'1':'0');SCR.dash()};
 };
 
 /* ========== একক ও ক্যাটাগরি তালিকা (meta-তে kind:'unit'|'cat' হিসেবে সেভ হয়) ========== */
-const LK={unit:{field:'unit',l:'একক',def:['pcs']},cat:{field:'category',l:'ক্যাটাগরি',def:[]}};
+const LK={unit:{field:'unit',l:'একক',def:['pcs']},cat:{field:'category',l:'গ্রুপ',def:[]},comp:{field:'company',l:'কোম্পানি',def:[]}};
 function listNames(kind){
   const k=LK[kind],set=new Set();
   live('meta').filter(m=>m.kind===kind).forEach(m=>set.add(m.name));
@@ -78,6 +95,20 @@ async function addListName(kind,name){
   if(ex&&!has){await save('meta',{id:kind+'_'+uid(),kind,name:ex});return ex}
   await save('meta',{id:kind+'_'+uid(),kind,name});return name;
 }
+/* ===== কোম্পানি ও গ্রুপ ফিল্টার (একটি ড্রপডাউন: সব / কোম্পানি / কোম্পানির গ্রুপ) ===== */
+const GSEP='\u0001';
+function grpSelHTML(cur){
+  const m=new Map();live('products').forEach(p=>{const co=(p.company||'').trim(),gr=(p.category||'').trim();if(!m.has(co))m.set(co,new Set());if(gr)m.get(co).add(gr)});
+  listNames('comp').forEach(c=>{if(!m.has(c))m.set(c,new Set())});
+  const cos=[...m.keys()].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b)));
+  return '<option value="">সব কোম্পানি / গ্রুপ</option>'+cos.map(co=>{const nm=co||'(কোম্পানি নেই)',cv='c'+GSEP+co;
+    return `<option value="${esc(cv)}" ${cv===cur?'selected':''}>🏢 ${esc(nm)} — সব গ্রুপ</option>`+[...m.get(co)].sort((a,b)=>a.localeCompare(b)).map(g=>{const gv='g'+GSEP+co+GSEP+g;return `<option value="${esc(gv)}" ${gv===cur?'selected':''}>&nbsp;&nbsp;↳ ${esc(g)}</option>`}).join('')}).join('');
+}
+function grpMatch(p,v){
+  if(!v)return true;if(!p)return false;const a=v.split(GSEP),co=(p.company||'').trim();
+  return a[0]==='c'?co===a[1]:(co===a[1]&&(p.category||'').trim()===a[2]);
+}
+const grpLabel=p=>{const co=(p&&p.company||'').trim(),gr=(p&&p.category||'').trim();return co||gr?`${co?'<b>'+esc(co)+'</b>':''}${co&&gr?'<br>':''}${gr?'<small style="color:var(--m)">'+esc(gr)+'</small>':''}`:'-'};
 const findByBarcode=c=>{c=String(c||'').trim();return c?live('products').find(p=>(p.barcode||'').trim()===c):null};
 
 /* ========== product form (shared) ========== */
@@ -86,12 +117,13 @@ const expTag=p=>{const d=expDays(p);if(d===null)return '';const col=d<0?'var(--r
 function repriceAuto(p){const b=num(p.buyPrice);if(p.rAuto&&p.rPct!==''&&p.rPct!=null)p.sellPrice=r2(b*(1+num(p.rPct)/100));if(p.wAuto&&p.wPct!==''&&p.wPct!=null)p.wsPrice=r2(b*(1+num(p.wPct)/100));return p}
 function productForm(p,cb,pre){
   const opt=(kind,cur)=>{const l=listNames(kind);if(cur&&!l.includes(cur))l.push(cur);
-    return (kind==='cat'?'<option value="">— নেই —</option>':'')+l.map(n=>`<option value="${esc(n)}" ${n===cur?'selected':''}>${esc(n)}</option>`).join('')};
+    return (kind==='cat'||kind==='comp'?'<option value="">— নেই —</option>':'')+l.map(n=>`<option value="${esc(n)}" ${n===cur?'selected':''}>${esc(n)}</option>`).join('')};
   const ul=listNames('unit'),defU=p?.unit||(ul.includes('pcs')?'pcs':ul[0]||'pcs');
   modal(p?'পণ্য এডিট':'নতুন পণ্য',`<div class="f"><label>নাম *</label><input id="fn" value="${esc(p?.name||'')}"></div>
   <div class="f"><label>বারকোড (স্ক্যানার দিয়ে স্ক্যান করুন, ক্যামেরা ব্যবহার করুন বা টাইপ করুন)</label><div class="row" style="flex-wrap:nowrap"><input id="fbc" value="${esc(p?.barcode??pre?.barcode??'')}" placeholder="বারকোড নম্বর"><button class="btn o s" id="fscan" type="button">📷</button><button class="btn o s" id="fgen" type="button">অটো</button></div></div>
-  <div class="grid g2"><div class="f"><label>ক্যাটাগরি</label><div class="row" style="flex-wrap:nowrap"><select id="fc">${opt('cat',p?.category||'')}</select><button class="btn o s" id="fcn" type="button">+</button></div></div>
-  <div class="f"><label>একক</label><div class="row" style="flex-wrap:nowrap"><select id="fu">${opt('unit',defU)}</select><button class="btn o s" id="fun" type="button">+</button></div></div></div>
+  <div class="grid g2"><div class="f"><label>কোম্পানি</label><div class="row" style="flex-wrap:nowrap"><select id="fco">${opt('comp',p?.company||'')}</select><button class="btn o s" id="fcon" type="button">+</button></div></div>
+  <div class="f"><label>গ্রুপ</label><div class="row" style="flex-wrap:nowrap"><select id="fc">${opt('cat',p?.category||'')}</select><button class="btn o s" id="fcn" type="button">+</button></div></div></div>
+  <div class="grid g2"><div class="f"><label>একক</label><div class="row" style="flex-wrap:nowrap"><select id="fu">${opt('unit',defU)}</select><button class="btn o s" id="fun" type="button">+</button></div></div></div>
   <div class="f" style="border:1px dashed var(--b);border-radius:10px;padding:10px"><label style="font-weight:700">📦 সাব ইউনিট (ঐচ্ছিক) — যেমন ১ কেস = ১২ পিছ</label>
   <div class="row" style="flex-wrap:nowrap;align-items:center;gap:6px">১ <b id="fu_l">${esc(defU)}</b> = <input id="frt" type="number" min="0" step="any" value="${hasSub(p)?p.ratio:''}" style="width:80px"> <input id="fsu" list="fsul" placeholder="পিছ" value="${esc(p?.subUnit||'')}" style="width:110px"><datalist id="fsul">${listNames('unit').map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
   <small id="fpp" style="color:var(--m);display:block;margin-top:4px">ক্রয়-বিক্রয়ের দাম মূল ইউনিটের হবে। সাব ইউনিটে (পিছ) বিক্রি করলে দাম নিজে ভাগ হবে।</small></div>
@@ -119,7 +151,7 @@ function productForm(p,cb,pre){
     $('#fscan').onclick=()=>openScanner(c=>{$('#fbc').value=c;beep(true)},false);
     $('#fgen').onclick=()=>{$('#fbc').value=genBarcode()};
     const plus=(kind,btn,sel)=>{$(btn).onclick=async()=>{const nm=prompt('নতুন '+LK[kind].l+' — নাম লিখুন:');if(!nm)return;const n=await addListName(kind,nm);if(n)$(sel).innerHTML=opt(kind,n)}};
-    plus('cat','#fcn','#fc');plus('unit','#fun','#fu');
+    plus('cat','#fcn','#fc');plus('unit','#fun','#fu');plus('comp','#fcon','#fco');
     $('#fsv').onclick=async()=>{
       const name=$('#fn').value.trim();if(!name)return toast('নাম দিন','e');
       const bc=$('#fbc').value.trim();
@@ -136,7 +168,7 @@ function productForm(p,cb,pre){
       if(p)rec.openQty=num(rec.openQty)+(want-stockOf(p.id));else rec.openQty=want;
       if($('#fra').checked&&$('#frp').value==='')return toast('খুচরা লাভ % দিন (অথবা অটো বন্ধ করুন)','e');
       if($('#fwa').checked&&$('#fwp').value==='')return toast('পাইকারী লাভ % দিন (অথবা অটো বন্ধ করুন)','e');
-      Object.assign(rec,{name,barcode:bc,category:$('#fc').value.trim(),unit:$('#fu').value.trim()||'pcs',subUnit:hasS?subU:'',ratio:hasS?ratioV:0,buyPrice:num($('#fb').value),sellPrice:num($('#fs').value),wsPrice:ws,wsMin:wm,low:num($('#fl').value),
+      Object.assign(rec,{name,barcode:bc,company:$('#fco').value.trim(),category:$('#fc').value.trim(),unit:$('#fu').value.trim()||'pcs',subUnit:hasS?subU:'',ratio:hasS?ratioV:0,buyPrice:num($('#fb').value),sellPrice:num($('#fs').value),wsPrice:ws,wsMin:wm,low:num($('#fl').value),
         expiry:$('#fx').value||'',rPct:$('#frp').value===''?'':num($('#frp').value),rAuto:$('#fra').checked?1:0,wPct:$('#fwp').value===''?'':num($('#fwp').value),wAuto:$('#fwa').checked?1:0});
       repriceAuto(rec);
       await save('products',rec);await photoApply(rec.id);closeModal();toast('সেভ হয়েছে','k');cb&&cb(rec);
@@ -162,7 +194,7 @@ function partyForm(p,defType,cb){
 /* ========== POS: sale / purchase / order / return / free ========== */
 let POS=null;
 const wsOn=t=>t==='sale'||t==='sale_order';
-const posMatch=(p,q)=>!q||p.name.toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)||(p.barcode||'').toLowerCase().includes(q);
+const posMatch=(p,q)=>!q||p.name.toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)||(p.company||'').toLowerCase().includes(q)||(p.barcode||'').toLowerCase().includes(q);
 function posStart(type,pre){
   POS={type,editId:pre?.id||null,fromOrder:pre?.fromOrder||null,date:pre?.date||today(),partyId:pre?.partyId||'',
    items:pre?.items?pre.items.map(i=>({pid:i.pid,name:i.name,qty:i.qty,price:i.price,cost:i.cost,manual:true})):[],
@@ -178,10 +210,11 @@ function posStart(type,pre){
   }
 }
 SCR.pos=a=>{a=a||{};const type=a.type||(POS&&POS.type)||'sale';if(!POS||POS.type!==type||a.pre){posStart(type,a.pre)}paintPOS()};
+let POSGS='';
 function paintPOS(){
   const T=TYPES[POS.type];
   const plist=live('parties').filter(p=>p.type===T.party).sort((a,b)=>a.name.localeCompare(b.name));
-  view(`<div class="pos"><div class="pos-l card"><div class="row"><input id="pq" placeholder="নাম / বারকোড দিয়ে খুঁজুন..." value="${esc(POS.q)}" style="flex:1;min-width:140px"><button class="btn s" id="pscan">📷 স্ক্যান</button><button class="btn o s" id="pnew">+ নতুন পণ্য</button></div>${POS.type==='purchase'||POS.type==='purchase_order'?'<div id="plow"></div>':''}<div class="pg" id="pg"></div></div>
+  view(`<div class="pos"><div class="pos-l card"><div class="row"><input id="pq" placeholder="নাম / বারকোড দিয়ে খুঁজুন..." value="${esc(POS.q)}" style="flex:1;min-width:140px"><button class="btn s" id="pscan">📷 স্ক্যান</button><button class="btn o s" id="pnew">+ নতুন পণ্য</button></div><div class="row" style="margin-top:6px"><select id="pgs" style="flex:1;min-width:0">${grpSelHTML(POSGS)}</select></div>${POS.type==='purchase'||POS.type==='purchase_order'?'<div id="plow"></div>':''}<div class="pg" id="pg"></div></div>
   <div class="pos-r card"><h3>${T.l}${POS.editId?' (এডিট)':''}</h3>
    <div class="grid g2"><div class="f"><label>তারিখ</label><input type="date" id="pd" value="${POS.date}"></div>
    <div class="f"><label>${T.party==='supplier'?'সাপ্লায়ার':'কাস্টমার'}${T.need?' *':''}</label><div class="row" style="flex-wrap:nowrap"><select id="pparty"><option value="">${T.need?'-- নির্বাচন --':'ওয়াক-ইন / কেউ না'}</option>${plist.map(p=>`<option value="${p.id}" ${p.id===POS.partyId?'selected':''}>${esc(p.name)}</option>`).join('')}</select><button class="btn o s" id="pnp">+</button></div></div></div>
@@ -189,6 +222,7 @@ function paintPOS(){
    <div class="f"><label>নোট</label><input id="pnote" value="${esc(POS.note)}"></div>
    <div class="row"><button class="btn gr" id="psave" style="flex:1">${POS.editId?'আপডেট করুন':'সেভ করুন'}</button><button class="btn o" id="pprint">সেভ ও প্রিন্ট</button><button class="btn o" id="pclr">রিসেট</button></div></div></div>`);
   paintGrid();paintCart();paintFree();
+  $('#pgs').onchange=e=>{POSGS=e.target.value;paintGrid()};
   $('#pq').oninput=e=>{POS.q=e.target.value;paintGrid()};
   $('#pq').onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const c=e.target.value.trim();if(!c)return;
     if(findByBarcode(c)){scanCode(c);return}
@@ -261,7 +295,7 @@ function updateBadges(){
 }
 function paintGrid(){
   const T=TYPES[POS.type],q=POS.q.toLowerCase();
-  const rows=live('products').filter(p=>posMatch(p,q)).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,80);
+  const rows=live('products').filter(p=>posMatch(p,q)&&grpMatch(p,POSGS)).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,80);
   $('#pg').innerHTML=rows.length?rows.map(p=>{const s=stockOf(p.id);const w=wsOn(POS.type)&&num(p.wsPrice)>0&&num(p.wsMin)>0;
     return `<div class="pt" data-pid="${p.id}">${imgTag(p.id,'pth')}<b>${esc(p.name)}</b><span>${T.price?money(p[T.price])+(hasSub(p)?'/'+esc(p.unit):''):'ফ্রি'}</span>${w?`<small style="color:var(--o)">পাইকারী ${money(p.wsPrice)} (${r2(p.wsMin)}+)</small>`:''}<small class="${s<=0?'low':''}">স্টক: ${esc(fq(p,s))}</small></div>`}).join(''):'<div class="empty">কোনো পণ্য নেই — "+ নতুন পণ্য" দিন</div>';
   updateBadges();
