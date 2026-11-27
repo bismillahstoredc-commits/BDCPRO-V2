@@ -206,6 +206,7 @@ function groupReport(docs){
   const cell=(o,lead)=>[lead,o.n,money(o.buy),money(o.sell)].concat(own?[`<span style="color:${o.pf<0?'var(--r)':'var(--g)'}">${money(o.pf)}</span>`]:[]).concat([money(o.sv)]);
   const rows=[];
   cos.forEach(co=>{const l=byCo.get(co).sort((a,b)=>(a.gr===''?1:b.gr===''?-1:a.gr.localeCompare(b.gr)));
+    if(l.length===1){const x=l[0];rows.push(cell({n:x.n,buy:x.buy,sell:x.sell,pf:x.sell-x.cogs-x.free,sv:x.sv},`<b>🏢 ${esc(co||'(কোম্পানি নেই)')}</b>${x.gr?' <small style="color:var(--m)">↳ '+esc(x.gr)+'</small>':''}`));return}
     rows.push(cell(sum(l),`<b>🏢 ${esc(co||'(কোম্পানি নেই)')}</b>`).map((c,i)=>i?`<b>${c}</b>`:c));
     l.forEach(x=>rows.push(cell({n:x.n,buy:x.buy,sell:x.sell,pf:x.sell-x.cogs-x.free,sv:x.sv},`&nbsp;&nbsp;↳ ${esc(x.gr||'(গ্রুপ নেই)')}`)))});
   const all=sum([...M.values()]);

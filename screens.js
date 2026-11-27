@@ -46,8 +46,10 @@ function dashGroups(){
   const pc=v=>`<span style="color:${v<0?'var(--r)':'var(--g)'}">${money(v)}</span>`;
   const rows=[];
   [...byCo.keys()].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b))).forEach(co=>{const l=byCo.get(co).sort((a,b)=>(a.gr===''?1:b.gr===''?-1:a.gr.localeCompare(b.gr))),t=sm(l);
-    rows.push([`<b>🏢 ${esc(co||'(কোম্পানি নেই)')}</b>`,`<b>${money(t.sell)}</b>`].concat(own?[`<b>${pc(t.pf)}</b>`]:[]).concat([`<b>${money(t.sv)}</b>`]));
-    if(l.length>1||l[0].gr)l.forEach(x=>rows.push([`&nbsp;&nbsp;↳ ${esc(x.gr||'(গ্রুপ নেই)')}`,money(x.sell)].concat(own?[pc(x.sell-x.cogs-x.free)]:[]).concat([money(x.sv)])))});
+    const cn=esc(co||'(কোম্পানি নেই)');
+    if(l.length===1){const x=l[0];rows.push([`<b>🏢 ${cn}</b>${x.gr?' <small style="color:var(--m)">↳ '+esc(x.gr)+'</small>':''}`,money(x.sell)].concat(own?[pc(x.sell-x.cogs-x.free)]:[]).concat([money(x.sv)]));return}
+    rows.push([`<b>🏢 ${cn}</b>`,`<b>${money(t.sell)}</b>`].concat(own?[`<b>${pc(t.pf)}</b>`]:[]).concat([`<b>${money(t.sv)}</b>`]));
+    l.forEach(x=>rows.push([`&nbsp;&nbsp;↳ ${esc(x.gr||'(গ্রুপ নেই)')}`,money(x.sell)].concat(own?[pc(x.sell-x.cogs-x.free)]:[]).concat([money(x.sv)])))});
   const all=sm([...M.values()]);
   return `<div class="card"><div class="row sp"><h3 style="margin:0">🗂️ কোম্পানি/গ্রুপ ভিত্তিক হিসাব <small style="color:var(--m);font-weight:400">(বিক্রয়-লাভ: এই মাস, স্টক: এখন)</small></h3><button class="btn o s" id="dgr">পূর্ণ রিপোর্ট →</button></div>`+
     tblc(['কোম্পানি / গ্রুপ','>বিক্রয়'].concat(own?['>লাভ/লস']:[]).concat(['>স্টক মূল্য']),rows,['মোট',money(all.sell)].concat(own?[money(all.pf)]:[]).concat([money(all.sv)]))+`</div>`;
