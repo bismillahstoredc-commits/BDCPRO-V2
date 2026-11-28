@@ -118,13 +118,15 @@ let EM=today().slice(0,7);
 SCR.expense=()=>{
   const cats=[...new Set(live('money').filter(m=>m.kind==='expense').map(m=>m.cat).filter(Boolean))];
   view(`<div class="card"><h3>খরচ যোগ করুন</h3><div class="grid g3"><div class="f"><label>ক্যাটাগরি</label><input id="c" list="cats" placeholder="ভাড়া, বিদ্যুৎ, বেতন..."><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div><div class="f"><label>পরিমাণ</label><input id="a" type="number"></div><div class="f"><label>মাধ্যম</label><select id="m"><option value="cash">ক্যাশ</option><option value="bank">ব্যাংক</option></select></div></div>
+  <div class="f"><label>কোন কোম্পানি/গ্রুপের খরচ? <small style="color:var(--m)">(ঐচ্ছিক — গ্রুপ ভিত্তিক নীট লাভের জন্য)</small></label><select id="eg">${grpSelHTML('','সাধারণ খরচ (কোনো গ্রুপের নয়)')}</select></div>
   <div class="grid g2"><div class="f"><label>তারিখ</label><input id="d" type="date" value="${today()}"></div><div class="f"><label>নোট</label><input id="n"></div></div><button class="btn" id="s">সেভ করুন</button></div>
   <div class="card"><div class="row sp"><h3 style="margin:0">খরচের তালিকা</h3><input type="month" id="mo" value="${EM}" style="width:auto"></div><div id="el"></div></div>`);
   $('#s').onclick=async()=>{const cat=$('#c').value.trim(),a=num($('#a').value);if(!cat||a<=0)return toast('ক্যাটাগরি ও পরিমাণ দিন','e');
-    await save('money',{id:uid(),kind:'expense',cat,amount:a,method:$('#m').value,date:$('#d').value||today(),note:$('#n').value,createdAt:Date.now()});toast('সেভ হয়েছে','k');SCR.expense()};
+    const eg=($('#eg').value||'').split(GSEP),egc=eg[0]==='c'||eg[0]==='g'?eg[1]:'',egg=eg[0]==='g'?eg[2]:'';
+    await save('money',{id:uid(),kind:'expense',cat,amount:a,company:egc,group:egg,method:$('#m').value,date:$('#d').value||today(),note:$('#n').value,createdAt:Date.now()});toast('সেভ হয়েছে','k');SCR.expense()};
   $('#mo').onchange=e=>{EM=e.target.value;paint()};
   function paint(){const rows=live('money').filter(m=>m.kind==='expense'&&m.date.startsWith(EM)).sort(byDateDesc);let t=0;const by={};rows.forEach(m=>{t+=num(m.amount);by[m.cat]=(by[m.cat]||0)+num(m.amount)});
-    $('#el').innerHTML=`<div class="row" style="margin:8px 0">${Object.entries(by).map(([k,v])=>`<span class="bd bp">${esc(k)}: ${money(v)}</span>`).join('')}</div>`+tblc(['তারিখ','ক্যাটাগরি','নোট','>পরিমাণ',''],rows.map(m=>[m.date,esc(m.cat),esc(m.note||'-'),money(m.amount),isOwner()?`<button class="btn d s" data-x="${m.id}">✕</button>`:'']),['মোট','','',money(t),'']);
+    $('#el').innerHTML=`<div class="row" style="margin:8px 0">${Object.entries(by).map(([k,v])=>`<span class="bd bp">${esc(k)}: ${money(v)}</span>`).join('')}</div>`+tblc(['তারিখ','ক্যাটাগরি','গ্রুপ','নোট','>পরিমাণ',''],rows.map(m=>[m.date,esc(m.cat),(m.company||m.group)?esc([m.company,m.group].filter(Boolean).join(' ↳ ')):'<small style="color:var(--m)">সাধারণ</small>',esc(m.note||'-'),money(m.amount),isOwner()?`<button class="btn d s" data-x="${m.id}">✕</button>`:'']),['মোট','','','',money(t),'']);
     $$('[data-x]').forEach(b=>b.onclick=async()=>{if(confirm('ডিলিট করবেন?')){await remove('money',S.money.get(b.dataset.x));paint()}})}
   paint();
 };
@@ -160,11 +162,12 @@ SCR.cash=()=>{
 
 /* ========== reports ========== */
 let RP={gs:'',tab:'sales',from:today().slice(0,8)+'01',to:today(),sq:''};
-const RTABS=[['sales','বিক্রয়'],['items','পণ্যভিত্তিক বিক্রয়'],['purchase','ক্রয়'],['stock','স্টক'],['group','কোম্পানি/গ্রুপ ভিত্তিক'],['due','দেনা-পাওনা'],['expense','খরচ'],['daybook','ক্যাশবুক','o'],['pl','লাভ-ক্ষতি','o'],['bs','ব্যালেন্স শীট','o']];
+const RTABS=[['sales','বিক্রয়'],['items','পণ্যভিত্তিক বিক্রয়'],['purchase','ক্রয়'],['stock','স্টক'],['group','কোম্পানি/গ্রুপ ভিত্তিক'],['gpl','গ্রুপ লাভ-ক্ষতি ও ব্যালেন্স','o'],['due','দেনা-পাওনা'],['expense','খরচ'],['daybook','ক্যাশবুক','o'],['pl','লাভ-ক্ষতি','o'],['bs','ব্যালেন্স শীট','o']];
 SCR.reports=()=>{
   view(`<div class="card"><div class="tabs">${RTABS.filter(t=>t[2]!=='o'||isOwner()).map(([k,l])=>`<button class="btn s ${RP.tab===k?'':'o'}" data-t="${k}">${l}</button>`).join('')}</div>
-  <div class="row"><div class="f" style="margin:0"><label>শুরু</label><input type="date" id="f" value="${RP.from}"></div><div class="f" style="margin:0"><label>শেষ</label><input type="date" id="t" value="${RP.to}"></div><button class="btn o" id="pr" style="margin-top:16px">🖨 প্রিন্ট</button></div>${RP.tab==='stock'?`<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="rsq" placeholder="🔍 নাম / ক্যাটাগরি / বারকোড দিয়ে খুঁজুন..." value="${esc(RP.sq)}" style="flex:1;min-width:0"><button class="btn s" id="rscan" type="button">📷 স্ক্যান</button><button class="btn o s" id="rsx" type="button" title="মুছুন">✕</button></div>`:''}${['group','items','stock'].includes(RP.tab)?`<div class="row" style="margin-top:10px"><select id="rgs" style="flex:1;min-width:0">${grpSelHTML(RP.gs)}</select></div>`:''}</div><div class="card" id="rb"></div>`);
+  <div class="row"><div class="f" style="margin:0"><label>শুরু</label><input type="date" id="f" value="${RP.from}"></div><div class="f" style="margin:0"><label>শেষ</label><input type="date" id="t" value="${RP.to}"></div><button class="btn o" id="pr" style="margin-top:16px">🖨 প্রিন্ট</button></div>${RP.tab==='stock'?`<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="rsq" placeholder="🔍 নাম / ক্যাটাগরি / বারকোড দিয়ে খুঁজুন..." value="${esc(RP.sq)}" style="flex:1;min-width:0"><button class="btn s" id="rscan" type="button">📷 স্ক্যান</button><button class="btn o s" id="rsx" type="button" title="মুছুন">✕</button></div>`:''}${['group','gpl','items','stock'].includes(RP.tab)?`<div class="row" style="margin-top:10px"><select id="rgs" style="flex:1;min-width:0">${grpSelHTML(RP.gs)}</select></div>`:''}${RP.tab==='gpl'?`<label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:.9em"><input type="checkbox" id="ral" ${RP.alloc?'checked':''}> সাধারণ খরচ (গ্রুপ দেওয়া নেই) বিক্রয়ের অনুপাতে সব গ্রুপে ভাগ করে দেখান</label>`:''}</div><div class="card" id="rb"></div>`);
   if($('#rgs'))$('#rgs').onchange=e=>{RP.gs=e.target.value;paintR()};
+  if($('#ral'))$('#ral').onchange=e=>{RP.alloc=e.target.checked;paintR()};
   $$('[data-t]').forEach(b=>b.onclick=()=>{RP.tab=b.dataset.t;SCR.reports()});
   $('#f').onchange=e=>{RP.from=e.target.value;paintR()};$('#t').onchange=e=>{RP.to=e.target.value;paintR()};
   $('#pr').onclick=()=>printHTML(`<html><head><meta charset="utf-8"><style>body{font-family:'Hind Siliguri',Arial,sans-serif;font-size:12px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px;text-align:left}.n{text-align:right}tr.tot td{font-weight:700}</style></head><body><h3>${esc(biz().name||'')} — ${RTABS.find(t=>t[0]===RP.tab)[1]} রিপোর্ট</h3><p>${RP.from} থেকে ${RP.to}</p>${$('#rb').innerHTML}</body></html>`);
@@ -187,15 +190,17 @@ function profitBefore(from){
   return{net:r2(rev-cogs-ex-free),draw:r2(draw)};
 }
 /* কোম্পানি/গ্রুপ ভিত্তিক রিপোর্ট: কেনা, বেচা, লাভ, বর্তমান স্টক মূল্য */
-function groupCalc(docs,gs){
+function groupCalc(docs,gs,exps){
   const M=new Map();
-  const G=p=>{const co=(p&&p.company||'').trim(),gr=(p&&p.category||'').trim(),k=co+GSEP+gr;let x=M.get(k);if(!x){x={co,gr,n:0,buy:0,sell:0,cogs:0,free:0,sv:0};M.set(k,x)}return x};
+  const G=p=>{const co=(p&&p.company||'').trim(),gr=(p&&p.category||'').trim(),k=co+GSEP+gr;let x=M.get(k);if(!x){x={co,gr,n:0,buy:0,sell:0,cogs:0,free:0,sv:0,ex:0,dm:0};M.set(k,x)}return x};
   docs.forEach(d=>{const t=d.type;if(!['sale','sale_return','purchase','purchase_return','free'].includes(t))return;
     const its=d.items||[],sub=its.reduce((a,i)=>a+num(i.qty)*num(i.price),0),fac=(t!=='free'&&sub>0)?num(d.total)/sub:1;
     its.forEach(i=>{const p=S.products.get(i.pid);if(!grpMatch(p,gs))return;const x=G(p),amt=num(i.qty)*num(i.price)*fac,cost=num(i.qty)*num(i.cost);
       if(t==='sale'){x.sell+=amt;x.cogs+=cost}else if(t==='sale_return'){x.sell-=amt;x.cogs-=cost}
       else if(t==='purchase')x.buy+=amt;else if(t==='purchase_return')x.buy-=amt;else x.free+=cost})});
-  live('products').filter(p=>grpMatch(p,gs)).forEach(p=>{const x=G(p);x.n++;x.sv+=Math.max(stockOf(p.id),0)*num(p.buyPrice)});
+  const DM=idx().dmg||{};
+  live('products').filter(p=>grpMatch(p,gs)).forEach(p=>{const x=G(p);x.n++;x.sv+=Math.max(stockOf(p.id),0)*num(p.buyPrice);x.dm+=Math.max(DM[p.id]||0,0)*num(p.buyPrice)});
+  (exps||[]).forEach(m=>{if(!(m.company||m.group))return;const ps={company:m.company||'',category:m.group||''};if(grpMatch(ps,gs))G(ps).ex+=num(m.amount)});
   return M;
 }
 function groupReport(docs){
@@ -214,6 +219,43 @@ function groupReport(docs){
   const foot=['সর্বমোট',all.n,money(all.buy),money(all.sell)].concat(own?[money(all.pf)]:[]).concat([money(all.sv)]);
   return `<small style="color:var(--m);display:block;margin-bottom:6px">কেনা/বেচা/লাভ নির্বাচিত তারিখের মধ্যে (ছাড় হিসাব করা, ফেরত বাদ${own?', ফ্রি আইটেমের ক্রয়মূল্য লাভ থেকে বাদ':''}); স্টক মূল্য এখনকার (ক্রয় মূল্যে)। খরচ (ভাড়া, বেতন) গ্রুপে ভাগ হয় না — সেটা লাভ-ক্ষতি রিপোর্টে।</small>`+tblc(head,rows,foot);
 }
+/* কোম্পানি/গ্রুপ ধরে সারি সাজানো: একাধিক গ্রুপ হলে কোম্পানি-সাবটোটাল + গ্রুপ, একটি হলে একটিই সারি */
+function grpTree(list,mk){
+  const byCo=new Map();list.forEach(x=>{if(!byCo.has(x.co))byCo.set(x.co,[]);byCo.get(x.co).push(x)});
+  const keys=['n','buy','sell','cogs','free','sv','ex','dm','alloc','cost','gp','net'];
+  const rows=[];
+  [...byCo.keys()].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b))).forEach(co=>{
+    const l=byCo.get(co).sort((a,b)=>(a.gr===''?1:b.gr===''?-1:a.gr.localeCompare(b.gr))),cn=esc(co||'(কোম্পানি নেই)');
+    if(l.length===1){const x=l[0];rows.push(mk(x,`<b>🏢 ${cn}</b>${x.gr?' <small style="color:var(--m)">↳ '+esc(x.gr)+'</small>':''}`,false));return}
+    const s={};keys.forEach(k=>s[k]=l.reduce((a,x)=>a+num(x[k]),0));
+    rows.push(mk(s,`<b>🏢 ${cn}</b>`,true));l.forEach(x=>rows.push(mk(x,`&nbsp;&nbsp;↳ ${esc(x.gr||'(গ্রুপ নেই)')}`,false)))});
+  return rows;
+}
+/* গ্রুপ ভিত্তিক গ্রস লাভ → নীট লাভ এবং গ্রুপ ভিত্তিক সম্পদ (ব্যালেন্স শীট) */
+function groupPL(docs){
+  const ex=live('money').filter(m=>m.kind==='expense'&&inR(m));
+  const M=groupCalc(docs,'',ex);let gen=0;ex.forEach(m=>{if(!(m.company||m.group))gen+=num(m.amount)});
+  const all=[...M.values()],totSell=all.reduce((a,x)=>a+x.sell,0),alloc=!!RP.alloc&&totSell>0&&gen>0;
+  all.forEach(x=>{x.alloc=alloc?gen*x.sell/totSell:0;x.cost=x.ex+x.alloc;x.gp=x.sell-x.cogs;x.net=x.gp-x.free-x.cost});
+  const fl=all.filter(x=>grpMatch({company:x.co,category:x.gr},RP.gs));
+  const pl=fl.filter(x=>x.sell||x.cogs||x.ex||x.free||x.alloc),bl=fl.filter(x=>x.n||x.sv||x.dm);
+  const sum=(l,k)=>l.reduce((a,x)=>a+num(x[k]),0),c=v=>`<span style="color:${v<0?'var(--r)':'var(--g)'}">${money(v)}</span>`,B=(b,t)=>b?`<b>${t}</b>`:t;
+  const showGen=!alloc&&gen>0&&!RP.gs;
+  const rows=grpTree(pl,(x,lead,b)=>[lead,B(b,money(x.sell)),B(b,money(x.cogs)),B(b,c(x.gp)),B(b,money(x.free)),B(b,money(x.cost)),B(b,c(x.net))]);
+  if(showGen)rows.push(['<i>সাধারণ খরচ (গ্রুপ দেওয়া নেই)</i>','','','','',money(gen),c(-gen)]);
+  const totNet=sum(pl,'net')-(showGen?gen:0);
+  let h=`<h3>গ্রুপ ভিত্তিক লাভ-ক্ষতি (গ্রস → নীট)</h3><small style="color:var(--m);display:block;margin-bottom:6px">নীট বিক্রয় = ছাড় বাদ, ফেরত বাদ। গ্রস লাভ = নীট বিক্রয় − বিক্রীত পণ্যের ক্রয়মূল্য। নীট লাভ = গ্রস লাভ − ফ্রি আইটেমের ক্রয়মূল্য − খরচ। খরচ যে গ্রুপের নামে এন্ট্রি করা হয়েছে সেই গ্রুপেই ধরা হয়${alloc?'; বাকি সাধারণ খরচ বিক্রয়ের অনুপাতে ভাগ করা হয়েছে':''}।</small>`+
+    tblc(['কোম্পানি / গ্রুপ','>নীট বিক্রয়','>ক্রয়মূল্য','>গ্রস লাভ','>ফ্রি খরচ','>খরচ','>নীট লাভ'],rows,['সর্বমোট',money(sum(pl,'sell')),money(sum(pl,'cogs')),money(sum(pl,'gp')),money(sum(pl,'free')),money(sum(pl,'cost')+(showGen?gen:0)),money(totNet)]);
+  if(gen>0&&RP.gs&&!alloc)h+=`<small style="display:block;margin-top:6px;color:var(--m)">ফিল্টার চালু থাকায় সাধারণ খরচ (${money(gen)}) এখানে ধরা হয়নি। সব গ্রুপ বা "ভাগ করে দেখান" বেছে নিন।</small>`;
+  const brows=grpTree(bl,(x,lead,b)=>[lead,B(b,money(x.sv)),B(b,money(x.dm)),B(b,money(x.sv+x.dm))]);
+  h+=`<h3 style="margin-top:18px">গ্রুপ ভিত্তিক ব্যালেন্স শীট (সম্পদ)</h3><small style="color:var(--m);display:block;margin-bottom:6px">এখনকার অবস্থা (তারিখ ফিল্টার প্রযোজ্য নয়)। স্টক ও ড্যামেজ মাল ক্রয় মূল্যে।</small>`+
+    tblc(['কোম্পানি / গ্রুপ','>স্টক মূল্য','>ড্যামেজ মাল','>মোট সম্পদ'],brows,['মোট',money(sum(bl,'sv')),money(sum(bl,'dm')),money(sum(bl,'sv')+sum(bl,'dm'))]);
+  if(!RP.gs){
+    const X=idx();let recv=0,pay=0;S.parties.forEach(p=>{if(p.del)return;const d=dueOf(p);if(p.type==='supplier')pay+=d;else recv+=d});
+    const gs=sum(bl,'sv')+sum(bl,'dm'),ta=gs+X.cash+X.bank+recv;
+    h+=`<h3 style="margin-top:18px">পুরো ব্যবসার ব্যালেন্স শীট</h3><small style="color:var(--m);display:block;margin-bottom:6px">ক্যাশ, ব্যাংক, পাওনা ও দেনা কোনো গ্রুপের নয়, তাই গ্রুপে ভাগ হয় না।</small><table><tr><td>সব গ্রুপের স্টক ও ড্যামেজ মাল</td><td class="n">${money(gs)}</td></tr><tr><td>ক্যাশ</td><td class="n">${money(X.cash)}</td></tr><tr><td>ব্যাংক</td><td class="n">${money(X.bank)}</td></tr><tr><td>কাস্টমারের কাছে পাওনা</td><td class="n">${money(recv)}</td></tr><tr class="tot"><td>মোট সম্পদ</td><td class="n">${money(ta)}</td></tr><tr><td>− সাপ্লায়ারকে দেনা</td><td class="n">${money(pay)}</td></tr><tr class="tot"><td>মালিকের মূলধন (নীট)</td><td class="n">${money(ta-pay)}</td></tr></table>`}
+  return h;
+}
 function paintR(){
   const el=$('#rb'),docs=live('docs').filter(inR),T=RP.tab;let h='';
   const dl=t=>docs.filter(d=>d.type===t).sort((a,b)=>byDateDesc(b,a));
@@ -225,6 +267,7 @@ function paintR(){
   else if(T==='stock'){let tv=0,ts=0;const sq=(RP.sq||'').trim().toLowerCase();const rows=live('products').filter(p=>!sq||p.name.toLowerCase().includes(sq)||(p.category||'').toLowerCase().includes(sq)||(p.company||'').toLowerCase().includes(sq)||(p.barcode||'').toLowerCase().includes(sq)).filter(p=>grpMatch(p,RP.gs)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{const s=stockOf(p.id),v=Math.max(s,0)*num(p.buyPrice);tv+=v;ts+=s;return [esc(p.name),grpLabel(p),esc(fq(p,s)),money(p.buyPrice),money(v)]});
     h=tblc(['পণ্য','কোম্পানি / গ্রুপ','>স্টক','>ক্রয় মূল্য','>স্টক মূল্য'],rows,['মোট '+rows.length+'টি','',r2(ts),'',money(tv)])}
   else if(T==='group'){h=groupReport(docs)}
+  else if(T==='gpl'&&isOwner()){h=groupPL(docs)}
   else if(T==='due'){['customer','supplier'].forEach(ty=>{let t=0;const rows=live('parties').filter(p=>p.type===ty).map(p=>({p,d:dueOf(p)})).filter(x=>Math.abs(x.d)>.001).sort((a,b)=>b.d-a.d);rows.forEach(x=>t+=x.d);
     h+=`<h3>${ty==='customer'?'কাস্টমারের কাছে পাওনা':'সাপ্লায়ারকে দেনা'}</h3>`+tblc(['নাম','ফোন','>টাকা'],rows.map(x=>[esc(x.p.name),esc(x.p.phone||'-'),money(x.d)]),['মোট','',money(t)])})}
   else if(T==='expense'){const rows=live('money').filter(m=>m.kind==='expense'&&inR(m)).sort(byDateDesc);const by={};let t=0;rows.forEach(m=>{by[m.cat]=(by[m.cat]||0)+num(m.amount);t+=num(m.amount)});

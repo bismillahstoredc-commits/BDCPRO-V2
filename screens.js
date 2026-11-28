@@ -99,11 +99,11 @@ async function addListName(kind,name){
 }
 /* ===== কোম্পানি ও গ্রুপ ফিল্টার (একটি ড্রপডাউন: সব / কোম্পানি / কোম্পানির গ্রুপ) ===== */
 const GSEP='\u0001';
-function grpSelHTML(cur){
+function grpSelHTML(cur,first){
   const m=new Map();live('products').forEach(p=>{const co=(p.company||'').trim(),gr=(p.category||'').trim();if(!m.has(co))m.set(co,new Set());if(gr)m.get(co).add(gr)});
   listNames('comp').forEach(c=>{if(!m.has(c))m.set(c,new Set())});
   const cos=[...m.keys()].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b)));
-  return '<option value="">সব কোম্পানি / গ্রুপ</option>'+cos.map(co=>{const nm=co||'(কোম্পানি নেই)',cv='c'+GSEP+co;
+  return `<option value="">${first||'সব কোম্পানি / গ্রুপ'}</option>`+cos.map(co=>{const nm=co||'(কোম্পানি নেই)',cv='c'+GSEP+co;
     return `<option value="${esc(cv)}" ${cv===cur?'selected':''}>🏢 ${esc(nm)} — সব গ্রুপ</option>`+[...m.get(co)].sort((a,b)=>a.localeCompare(b)).map(g=>{const gv='g'+GSEP+co+GSEP+g;return `<option value="${esc(gv)}" ${gv===cur?'selected':''}>&nbsp;&nbsp;↳ ${esc(g)}</option>`}).join('')}).join('');
 }
 function grpMatch(p,v){
