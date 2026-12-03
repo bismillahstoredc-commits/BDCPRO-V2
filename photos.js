@@ -3,7 +3,18 @@
 const IMG_MAX=320;            // সর্বোচ্চ দৈর্ঘ্য/প্রস্থ (পিক্সেল)
 const IMG_TARGET=30*1024;     // লক্ষ্য সাইজ (বাইট) — এর কাছাকাছি রাখা হয়
 const imgOf=pid=>{const r=S.imgs.get(pid);return r&&!r.del&&r.d?r.d:''};
-const imgTag=(pid,cls)=>{const d=imgOf(pid);return d?`<img class="${cls||'pth'}" src="${d}" alt="" loading="lazy" decoding="async">`:''};
+/* ছবি একবার blob লিঙ্কে বদলে রাখা হয়: পেজের HTML-এ বিশাল base64 লেখা বারবার ঢোকে না, তাই পেজ বদল/সার্চ দ্রুত হয় */
+const IMGURL=new Map();
+function imgUrl(pid){
+  const d=imgOf(pid);if(!d)return '';
+  const e=IMGURL.get(pid);if(e&&e.d===d)return e.u;
+  if(e){try{URL.revokeObjectURL(e.u)}catch(x){}IMGURL.delete(pid)}
+  let u=d;
+  try{const i=d.indexOf(','),mt=(/^data:([^;,]+)/.exec(d)||[])[1]||'image/jpeg';
+    if(i>0&&/;base64,/.test(d.slice(0,i+1))){const bin=atob(d.slice(i+1)),by=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)by[k]=bin.charCodeAt(k);u=URL.createObjectURL(new Blob([by],{type:mt}))}}catch(x){u=d}
+  IMGURL.set(pid,{d,u});return u;
+}
+const imgTag=(pid,cls)=>{const u=imgUrl(pid);return u?`<img class="${cls||'pth'}" src="${u}" alt="" loading="lazy" decoding="async">`:''};
 function imgBytes(d){return Math.round((d.length-d.indexOf(',')-1)*3/4)}
 async function loadBitmap(file){
   if(window.createImageBitmap){try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){}}

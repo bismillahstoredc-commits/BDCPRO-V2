@@ -48,7 +48,7 @@ async function sha256(t){
   if(crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
   let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return 'x'+h;
 }
-function toB64(str){const by=new TextEncoder().encode(str);let s='';for(let i=0;i<by.length;i+=0x8000)s+=String.fromCharCode.apply(null,by.subarray(i,i+0x8000));return btoa(s)}
+function toB64(str){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=()=>rej(fr.error||new Error('এনকোড ত্রুটি'));fr.readAsDataURL(new Blob([str]))})} // ব্রাউজারের ভেতরে এনকোড হয়, স্ক্রিন আটকায় না
 
 /* ========== IndexedDB (large + fast, one record per row) ========== */
 const SYNCED=['products','parties','docs','money','users','meta','imgs'];
@@ -78,7 +78,17 @@ const S={products:new Map(),parties:new Map(),docs:new Map(),money:new Map(),use
 let ME=null;
 let DEV={tag:'',counter:0};
 let SYNC={owner:'',repo:'',branch:'main',token:'',sha:{},last:0};
-let DIRTY={},dirtyV=0,IDXC=null;
+let DIRTY={},dirtyV=0,IDXC=null,PSORT=null;
+const IDXSTORES=new Set(['docs','money','products','parties','meta']); // ছবি/ইউজার বদলালে স্টক-বকেয়ার হিসাব নতুন করে করতে হয় না
+const BNCOL=(()=>{try{return new Intl.Collator('bn')}catch(e){return new Intl.Collator()}})();
+/* নাম অনুযায়ী সাজানো পণ্যের তালিকা: পণ্য না বদলালে একবারই সাজানো হয় (প্রতি অক্ষর টাইপে নয়) */
+function prodSorted(){
+  let n=0,sig=0;S.products.forEach(p=>{n++;sig=(sig+(num(p.updatedAt)%1000003)+(p.del?7:0))%1e12});
+  const key=n+':'+sig;
+  if(PSORT&&PSORT.k===key)return PSORT.l;
+  const l=[...S.products.values()].filter(r=>!r.del).sort((a,b)=>BNCOL.compare(a.name||'',b.name||''));
+  PSORT={k:key,l};return l;
+}
 const live=m=>[...S[m].values()].filter(r=>!r.del);
 const biz=()=>S.meta.get('biz')||{id:'biz'};
 async function loadAll(){
@@ -86,7 +96,7 @@ async function loadAll(){
   DEV=(await IDB.get('kv','device'))||{tag:Math.random().toString(36).slice(2,4).toUpperCase(),counter:0};
   SYNC=Object.assign(SYNC,(await IDB.get('kv','sync'))||{});
   DIRTY=(await IDB.get('kv','dirty'))||{};
-  IDXC=null;
+  IDXC=null;PSORT=null;
 }
 const saveKV=()=>{IDB.put('kv',DEV,'device');IDB.put('kv',SYNC,'sync');IDB.put('kv',DIRTY,'dirty')};
 function shardOf(store,r){
@@ -97,10 +107,10 @@ function shardOf(store,r){
 async function save(store,rec){
   rec.updatedAt=Date.now();if(ME)rec.by=ME.id;
   S[store].set(rec.id,rec);await IDB.put(store,rec);
-  DIRTY[shardOf(store,rec)]=++dirtyV;IDB.put('kv',DIRTY,'dirty');IDXC=null;syncSoon();return rec;
+  DIRTY[shardOf(store,rec)]=++dirtyV;IDB.put('kv',DIRTY,'dirty');if(IDXSTORES.has(store))IDXC=null;if(store==='products')PSORT=null;syncSoon();return rec;
 }
 async function saveMany(store,recs){recs.forEach(r=>{r.updatedAt=Date.now();if(ME)r.by=ME.id;S[store].set(r.id,r);DIRTY[shardOf(store,r)]=++dirtyV});
-  await IDB.putMany(store,recs);IDB.put('kv',DIRTY,'dirty');IDXC=null;syncSoon()}
+  await IDB.putMany(store,recs);IDB.put('kv',DIRTY,'dirty');if(IDXSTORES.has(store))IDXC=null;if(store==='products')PSORT=null;syncSoon()}
 const remove=(store,rec)=>{rec.del=1;return save(store,rec)};
 function nextNo(prefix){
   if(prefix==='S'||prefix==='P'){ // বিক্রয় S-00001, ক্রয় P-00001 ... ক্রমিক (মুছে ফেলা নম্বর আর ব্যবহার হয় না)
@@ -112,7 +122,10 @@ function nextNo(prefix){
 /* দুই ডিভাইসে অফলাইনে একই নম্বর হয়ে গেলে সিঙ্কের পর পরেরটির নম্বর নতুন করে দেওয়া হয় */
 async function fixDupNos(){
   const seen=new Set(),dups=[];
-  [...S.docs.values()].filter(d=>!d.del&&/^(S|P)-\d{5,}$/.test(d.no||'')).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)||String(a.id).localeCompare(b.id)).forEach(d=>{if(seen.has(d.no))dups.push(d);else seen.add(d.no)});
+  const cand=[...S.docs.values()].filter(d=>!d.del&&/^(S|P)-\d{5,}$/.test(d.no||''));
+  const cnt=new Map();cand.forEach(d=>cnt.set(d.no,(cnt.get(d.no)||0)+1));
+  if(![...cnt.values()].some(v=>v>1))return 0; // নম্বর মিলে যায়নি — ভারী সাজানোর দরকার নেই
+  cand.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)||String(a.id).localeCompare(b.id)).forEach(d=>{if(seen.has(d.no))dups.push(d);else seen.add(d.no)});
   for(const d of dups){const old=d.no;await save('docs',{...d,no:nextNo(old[0])});}
   if(dups.length&&typeof toast==='function')toast(dups.length+'টি ইনভয়েসের নম্বর মিলে যাওয়ায় নতুন নম্বর দেওয়া হয়েছে','k');
   return dups.length;
@@ -146,13 +159,26 @@ function profitAll(){
   S.money.forEach(m=>{if(m.del)return;if(m.kind==='expense')ex+=num(m.amount);if(m.kind==='drawing')draw+=num(m.amount)});
   const net=r2(rev-cogs-ex-free);return{net,draw:r2(draw),avail:r2(net-draw)};
 }
+/* মেয়াদ অনুযায়ী স্টক (লট): ক্রয়ের প্রতিটি মেয়াদ আলাদা লট; বিক্রয়/ফেরত যা কমেছে তা আগে-মেয়াদ-শেষ-হবে-আগে-যাবে (FEFO) নিয়মে কাটা হয়;
+   ক্রয়ের বাইরের স্টক (শুরুর স্টক ইত্যাদি) পণ্যের নিজের "মেয়াদ" ঘরের তারিখ ধরে একটি লট হয় */
+function lotsOf(pid){
+  const X=idx();if(X.lc[pid])return X.lc[pid];
+  const p=S.products.get(pid),st=num(X.stock[pid]),m=new Map();let L=0;
+  (X.lots[pid]||[]).forEach(l=>{m.set(l.exp,(m.get(l.exp)||0)+l.qty);L+=l.qty});
+  const cmp=(a,b)=>a.exp===b.exp?0:a.exp===''?1:b.exp===''?-1:a.exp<b.exp?-1:1;
+  if(st>L+1e-9){const e=(p&&p.expiry)||'';m.set(e,(m.get(e)||0)+(st-L))}
+  let lots=[...m].map(([exp,qty])=>({exp,qty})).sort(cmp);
+  if(st<L-1e-9){let c=L-st;for(const l of lots){const t=Math.min(l.qty,c);l.qty-=t;c-=t;if(c<=1e-9)break}}
+  return X.lc[pid]=lots.filter(l=>l.qty>1e-9);
+}
 function idx(){
   if(IDXC)return IDXC;
-  const stock={},net={},X={stock,net,dmg:{},cash:num(biz().openCash),bank:num(biz().openBank)};
+  const stock={},net={},X={stock,net,dmg:{},lots:{},lc:{},cash:num(biz().openCash),bank:num(biz().openBank)};
   S.products.forEach(p=>{if(!p.del)stock[p.id]=num(p.openQty)});
   S.docs.forEach(d=>{if(d.del)return;const t=TYPES[d.type];if(!t)return;
     if(d.dmg&&(d.type==='sale_return'||d.type==='purchase_return')){(d.items||[]).forEach(i=>{X.dmg[i.pid]=(X.dmg[i.pid]||0)+(d.type==='sale_return'?1:-1)*num(i.qty)})}
     else if(t.stock)(d.items||[]).forEach(i=>{if(i.pid in stock)stock[i.pid]+=t.stock*num(i.qty)});
+    if(d.type==='purchase')(d.items||[]).forEach(i=>{(X.lots[i.pid]=X.lots[i.pid]||[]).push({exp:i.exp||'',qty:num(i.qty)})});
     const e=cashEffect(0,d);X.cash+=e[0];X.bank+=e[1];
     if(d.partyId&&!t.order){const due=num(d.total)-num(d.paid);
       const k=d.type==='sale'?1:d.type==='sale_return'?-1:d.type==='purchase'?-1:d.type==='purchase_return'?1:0; // net = they owe us
@@ -211,7 +237,7 @@ async function pullShard(shard,sha){
   const r=await gh(`contents/${ddir()}/${shard}.json?ref=${encodeURIComponent(SYNC.branch)}`,{headers:{Accept:'application/vnd.github.raw+json'}});
   if(!r.ok)throw new Error('ডাউনলোড ত্রুটি '+r.status);
   const j=await r.json();const ch=mergeRows(store,j.rows||[]);
-  if(ch.length){await IDB.putMany(store,ch);IDXC=null}
+  if(ch.length){await IDB.putMany(store,ch);if(IDXSTORES.has(store))IDXC=null;if(store==='products')PSORT=null}
   SYNC.sha[shard]=sha;return ch.length;
 }
 async function pushShard(shard,remote){
@@ -220,7 +246,7 @@ async function pushShard(shard,remote){
     const ver=DIRTY[shard];if(!ver)return;
     const rows=[...S[store].values()].filter(r=>shardOf(store,r)===shard);
     if(!rows.length&&!remote[shard]){delete DIRTY[shard];return}
-    const body={message:'sync '+shard,content:toB64(JSON.stringify({v:1,store,rows})),branch:SYNC.branch};
+    const body={message:'sync '+shard,content:await toB64(JSON.stringify({v:1,store,rows})),branch:SYNC.branch};
     if(remote[shard])body.sha=remote[shard];
     const r=await gh(`contents/${ddir()}/${shard}.json`,{method:'PUT',body:JSON.stringify(body)});
     if(r.ok){const j=await r.json();remote[shard]=SYNC.sha[shard]=j.content.sha;if(DIRTY[shard]===ver)delete DIRTY[shard];return}
@@ -236,8 +262,8 @@ async function doSync(manual){
   syncing=true;setStatus();let pulled=0;
   try{
     const remote=await listRemote();
-    for(const[shard,sha]of Object.entries(remote)){if(SYNC.sha[shard]!==sha)pulled+=await pullShard(shard,sha)}
-    for(const shard of Object.keys(DIRTY))await pushShard(shard,remote);
+    for(const[shard,sha]of Object.entries(remote)){if(SYNC.sha[shard]!==sha){pulled+=await pullShard(shard,sha);await new Promise(r=>setTimeout(r,30))}}
+    for(const shard of Object.keys(DIRTY)){await pushShard(shard,remote);await new Promise(r=>setTimeout(r,30))}
     SYNC.last=Date.now();lastErr='';syncFail=0;syncNextOk=0;saveKV();
     if(pulled){try{await fixDupNos()}catch(e){}}
     if(pulled&&window.onSynced)window.onSynced(pulled);

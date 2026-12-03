@@ -3,17 +3,20 @@
 let PQ='';
 let PF='';
 let PGS='';
+let PLIM=150; // পণ্য তালিকায় একবারে কতগুলো সারি আঁকা হবে (মোট হিসাব সব পণ্যেরই দেখায়)
 SCR.products=()=>{
+  PLIM=150;
   view(`<div class="card"><div class="row sp"><h3 style="margin:0">পণ্য তালিকা</h3><div class="row"><input id="q" placeholder="নাম / বারকোড..." style="width:150px" value="${esc(PQ)}"><select id="pgs" style="width:auto;max-width:190px">${grpSelHTML(PGS)}</select><select id="pf" style="width:auto"><option value="">সব পণ্য</option><option value="exp">মেয়াদ শেষ</option><option value="soon">৩০ দিনে শেষ হবে</option></select><button class="btn" id="add">+ নতুন পণ্য</button></div></div></div><div id="pst" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px"></div><div class="card" id="pl"></div>`);
-  $('#add').onclick=()=>productForm(null,()=>SCR.products());$('#q').oninput=e=>{PQ=e.target.value;paint()};$('#pgs').onchange=e=>{PGS=e.target.value;paint()};$('#pf').value=PF;$('#pf').onchange=e=>{PF=e.target.value;paint()};
+  $('#add').onclick=()=>productForm(null,()=>SCR.products());let _qT=0;$('#q').oninput=e=>{PQ=e.target.value;PLIM=150;clearTimeout(_qT);_qT=setTimeout(paint,130)};$('#pgs').onchange=e=>{PGS=e.target.value;PLIM=150;paint()};$('#pf').value=PF;$('#pf').onchange=e=>{PF=e.target.value;PLIM=150;paint()};
   function paint(){
     const q=PQ.toLowerCase();let tv=0,ts=0;
-    const rows=live('products').filter(p=>!q||p.name.toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)||(p.company||'').toLowerCase().includes(q)||(p.barcode||'').toLowerCase().includes(q)).filter(p=>grpMatch(p,PGS)).filter(p=>{if(!PF)return true;const d=expDays(p);return d!==null&&stockOf(p.id)>0&&(PF==='exp'?d<0:(d>=0&&d<=30))}).sort((a,b)=>a.name.localeCompare(b.name));
-    const body=rows.map(p=>{const s=stockOf(p.id),v=Math.max(s,0)*num(p.buyPrice);tv+=v;ts+=s;const low=num(p.low)>0&&s<=num(p.low);
+    const rows=prodSorted().filter(p=>!q||p.name.toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)||(p.company||'').toLowerCase().includes(q)||(p.barcode||'').toLowerCase().includes(q)).filter(p=>grpMatch(p,PGS)).filter(p=>{if(!PF)return true;const d=expDays(p);return d!==null&&stockOf(p.id)>0&&(PF==='exp'?d<0:(d>=0&&d<=30))});
+    const body=rows.map((p,ix)=>{const s=stockOf(p.id),v=Math.max(s,0)*num(p.buyPrice);tv+=v;ts+=s;if(ix>=PLIM)return null;const low=num(p.low)>0&&s<=num(p.low);
       return [`${imgTag(p.id,'pthm')}${esc(p.name)}${hasSub(p)?` <small style="color:var(--m)">(১ ${esc(p.unit)} = ${r2(p.ratio)} ${esc(p.subUnit)})</small>`:''}${low?' <span class="bd br">লো</span>':''}${expTag(p)}${p.barcode?`<br><small style="color:var(--m)">▮ ${esc(p.barcode)}</small>`:''}`,grpLabel(p),money(p.buyPrice),money(p.sellPrice)+(p.rAuto&&p.rPct!==''&&p.rPct!=null?`<br><small style="color:var(--m)">+${r2(p.rPct)}%</small>`:''),num(p.wsPrice)>0?`${money(p.wsPrice)}${p.wAuto&&p.wPct!==''&&p.wPct!=null?` <small style="color:var(--m)">+${r2(p.wPct)}%</small>`:''}<br><small style="color:var(--m)">${r2(p.wsMin)}+ ${esc(p.unit||'')}</small>`:'-',esc(fq(p,s)),money(v),`<button class="btn o s" data-e="${p.id}">এডিট</button>`]});
     const stb=(c,l,v)=>`<div class="stat ${c}" style="padding:10px 8px;min-width:0"><small>${l}</small><div style="font-size:clamp(14px,4.2vw,20px);word-break:break-word">${v}</div></div>`;
     $('#pst').innerHTML=stb('','মোট পণ্য',rows.length)+stb('g','মোট পরিমাণ (Qty)',r2(ts))+stb('o','মোট দর <small>(ক্রয় মূল্যে)</small>',money(tv));
-    $('#pl').innerHTML=tblc(['নাম','কোম্পানি / গ্রুপ','>ক্রয়','>খুচরা','>পাইকারী','>স্টক','>স্টক মূল্য',''],body,['মোট '+rows.length+'টি','','','','',r2(ts),money(tv),'']);
+    $('#pl').innerHTML=tblc(['নাম','কোম্পানি / গ্রুপ','>ক্রয়','>খুচরা','>পাইকারী','>স্টক','>স্টক মূল্য',''],body,['মোট '+rows.length+'টি','','','','',r2(ts),money(tv),''])+(rows.length>PLIM?`<div style="text-align:center;margin-top:8px"><button class="btn o" id="pmore">আরও দেখান (${rows.length-PLIM}টি বাকি)</button></div>`:'');
+    if($('#pmore'))$('#pmore').onclick=()=>{PLIM+=150;paint()};
     $$('[data-e]').forEach(b=>b.onclick=()=>productForm(S.products.get(b.dataset.e),()=>SCR.products()));
   }
   paint();
@@ -264,8 +267,8 @@ function paintR(){
   else if(T==='items'){const m={};dl('sale').forEach(d=>d.items.forEach(i=>{const x=m[i.pid]||(m[i.pid]={n:i.name,pid:i.pid,q:0,a:0,c:0});x.q+=num(i.qty);x.a+=num(i.qty)*num(i.price);x.c+=num(i.qty)*num(i.cost)}));
     const rows=Object.values(m).filter(x=>grpMatch(S.products.get(x.pid),RP.gs)).sort((a,b)=>b.a-a.a);let q=0,a=0,c=0;rows.forEach(x=>{q+=x.q;a+=x.a;c+=x.c});
     h=isOwner()?tblc(['পণ্য','>পরিমাণ','>বিক্রয়','>লাভ'],rows.map(x=>[esc(x.n),esc(fq(S.products.get(x.pid),x.q)),money(x.a),money(x.a-x.c)]),['মোট '+rows.length+'টি পণ্য','',money(a),money(a-c)]):tblc(['পণ্য','>পরিমাণ','>বিক্রয়'],rows.map(x=>[esc(x.n),esc(fq(S.products.get(x.pid),x.q)),money(x.a)]),['মোট '+rows.length+'টি পণ্য','',money(a)])}
-  else if(T==='stock'){let tv=0,ts=0;const sq=(RP.sq||'').trim().toLowerCase();const rows=live('products').filter(p=>!sq||p.name.toLowerCase().includes(sq)||(p.category||'').toLowerCase().includes(sq)||(p.company||'').toLowerCase().includes(sq)||(p.barcode||'').toLowerCase().includes(sq)).filter(p=>grpMatch(p,RP.gs)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{const s=stockOf(p.id),v=Math.max(s,0)*num(p.buyPrice);tv+=v;ts+=s;return [esc(p.name),grpLabel(p),esc(fq(p,s)),money(p.buyPrice),money(v)]});
-    h=tblc(['পণ্য','কোম্পানি / গ্রুপ','>স্টক','>ক্রয় মূল্য','>স্টক মূল্য'],rows,['মোট '+rows.length+'টি','',r2(ts),'',money(tv)])}
+  else if(T==='stock'){let tv=0,ts=0;const sq=(RP.sq||'').trim().toLowerCase();const rows=live('products').filter(p=>!sq||p.name.toLowerCase().includes(sq)||(p.category||'').toLowerCase().includes(sq)||(p.company||'').toLowerCase().includes(sq)||(p.barcode||'').toLowerCase().includes(sq)).filter(p=>grpMatch(p,RP.gs)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{const s=stockOf(p.id),v=Math.max(s,0)*num(p.buyPrice);tv+=v;ts+=s;return [esc(p.name),grpLabel(p),esc(fq(p,s)),lotChips(p),money(p.buyPrice),money(v)]});
+    h=tblc(['পণ্য','কোম্পানি / গ্রুপ','>স্টক','মেয়াদ অনুযায়ী স্টক','>ক্রয় মূল্য','>স্টক মূল্য'],rows,['মোট '+rows.length+'টি','',r2(ts),'','',money(tv)])}
   else if(T==='group'){h=groupReport(docs)}
   else if(T==='gpl'&&isOwner()){h=groupPL(docs)}
   else if(T==='due'){['customer','supplier'].forEach(ty=>{let t=0;const rows=live('parties').filter(p=>p.type===ty).map(p=>({p,d:dueOf(p)})).filter(x=>Math.abs(x.d)>.001).sort((a,b)=>b.d-a.d);rows.forEach(x=>t+=x.d);
